@@ -1,0 +1,1276 @@
+{
+  "id": "proj-8Y_RAGUojIU",
+  "organization_project_id": "47246aea-a8b5-4d87-9577-e6d4d184a487",
+  "name": "RE-001",
+  "code": "R0",
+  "story_code_seq": 10,
+  "tech_stack": null,
+  "design": "# RE-001 — Design\n\n## Tech Stack\n_Not specified._\n\n## Architecture\n_High-level components, their responsibilities, and how they interact._\n\n## Key Decisions\n_Significant technical decisions and trade-offs (with alternatives considered)._\n\n## Data Model\n_Main entities/tables and their relationships._\n\n## Open Questions\n_Anything unresolved to decide before or during the build._\n",
+  "brd": {
+    "id": "brd-lWmRP8fLGgM",
+    "source_type": "text",
+    "filename": null,
+    "raw_text": "# Business Requirements Document — Referral Engine (invite and reward)\n\nProject: **Referral Engine** (code REF) · Team: Growth · Department: Product\nScope of this BRD: **referral links, attribution and reward issue**. Reward\nredemption in the billing system and marketing landing pages are out of\nscope.\n\n## Overview\nExisting customers already recommend the product by word of mouth, but\nnothing tracks it and nobody is thanked. The Referral Engine gives every\nuser a personal referral link, attributes new sign-ups to the referrer, and\nissues a credit to both sides once the new account qualifies.\n\n## Goals\n- 10% of new paid workspaces in the next quarter come through a referral.\n- A referrer sees the status of every invite they sent.\n- Rewards are issued only for genuine, qualifying accounts.\n\n## Users\n- **Referrer**: any signed-in user; shares a link, tracks invites.\n- **Referred user**: signs up through a link.\n- **Growth manager**: sets the reward rules, reviews flagged referrals.\n- **Finance**: reads issued rewards for the month.\n\n## Functional requirements\n\n1. **Referral link**\n   - Every user has one permanent referral code (8 characters, unambiguous\n     alphabet) and a link built from it. The user can copy the link or send\n     it by email to up to 20 addresses a day from within the app.\n   - Sent emails are tracked as **Invited**; a link visit that starts signup\n     is **Clicked**.\n\n2. **Attribution**\n   - A sign-up that started from a referral link (cookie valid 30 days) is\n     attributed to that referrer at account creation.\n   - A sign-up with an email that was explicitly invited by a referrer is\n     attributed to that referrer even without the cookie, if the invite is\n     under 30 days old. The cookie wins if both exist and differ.\n   - A user cannot refer themselves (same email domain plus same name, or the\n     same payment method, counts as self-referral and is flagged).\n\n3. **Qualification and reward**\n   - A referral becomes **Qualified** when the referred workspace has had a\n     paid plan for 30 consecutive days.\n   - On qualification, both referrer and referred user receive a reward\n     configured by the growth manager (default: 20.00 account credit each).\n     The reward is written to a ledger that billing will read; issuing it\n     twice for the same referral is impossible.\n   - A referrer earns at most 10 rewards per calendar year; further\n     qualified referrals are recorded as **Qualified, cap reached**.\n\n4. **Referrer view**\n   - The referrer sees each invite with status (Invited, Clicked, Signed up,\n     Qualified, Rewarded, Cap reached, Rejected) and dates.\n   - Rejected referrals show a generic reason only.\n\n5. **Fraud review**\n   - Flagged referrals (self-referral, more than 5 sign-ups from one IP in a\n     day, disposable email domains) are held for the growth manager, who\n     approves or rejects each. Nothing is rewarded while held.\n\n## Non-functional requirements\n- Attribution at sign-up adds no more than 20 ms.\n- The reward ledger is append-only with a unique key per referral and side.\n- Referral codes are not guessable from user ids.\n\n## Out of scope\n- Cash payouts or gift cards.\n- Partner or affiliate programmes with custom terms.\n- Redemption UI in billing.\n\n## Acceptance criteria\n- A sign-up through a link, followed by 30 paid days, produces exactly two\n  ledger rows (referrer and referred) with the configured amount.\n- A cookie-attributed referrer differs from an email-invite referrer: the\n  cookie referrer is credited.\n- The 11th qualified referral in a year shows Cap reached and writes no\n  ledger row.\n- Six sign-ups from one IP in a day are all held for review; approving one\n  releases only that one.",
+    "original_length": 3712,
+    "truncated": false,
+    "created_at": "2026-11-16T12:50:10.323514Z"
+  },
+  "technical_docs": {},
+  "epics": [
+    {
+      "id": "epic-9iBJOSuObXQ",
+      "project_id": "proj-8Y_RAGUojIU",
+      "title": "Referral link and invites",
+      "description": "Permanent personal referral codes and links, copy and email sharing, and tracking of Invited and Clicked states.",
+      "user_stories": [
+        {
+          "id": "story-VDlAQobL0Kw",
+          "epic_id": "epic-9iBJOSuObXQ",
+          "code_number": 1,
+          "title": "Personal referral link",
+          "narrative": "As a referrer, I want a permanent personal referral link, so that I can share it and be credited for sign-ups.",
+          "specs": [
+            {
+              "id": "spec-2YLKzJOoYGI",
+              "story_id": "story-VDlAQobL0Kw",
+              "title": "Referral code generation",
+              "description": "Generate one permanent 8-character code per user from an unambiguous alphabet using a CSPRNG, unique-indexed, with no derivation from user id.",
+              "tasks": [
+                {
+                  "id": "task-22zWGrim6ls",
+                  "spec_id": "spec-2YLKzJOoYGI",
+                  "title": "Generate referral code",
+                  "description": "Create a unique, random 8-character code from an unambiguous alphabet for each user and persist it permanently.",
+                  "acceptance_criteria": [
+                    {
+                      "id": "ac-pVy7s9y521U",
+                      "text": "Code format is valid",
+                      "given": null,
+                      "when": "a code is generated for a user",
+                      "then": "it is exactly 8 characters and uses only characters from the unambiguous alphabet",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    },
+                    {
+                      "id": "ac-LwgCAL9NHZ8",
+                      "text": "Code is not guessable from user id",
+                      "given": null,
+                      "when": "codes are generated for sequential user ids",
+                      "then": "no code can be derived from or ordered by the user id",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    },
+                    {
+                      "id": "ac-9hwZhvm7wC4",
+                      "text": "Code is permanent and unique",
+                      "given": null,
+                      "when": "a user's code is requested repeatedly",
+                      "then": "the same code is returned and no two users share a code",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    }
+                  ],
+                  "depends_on": [],
+                  "code_refs": [],
+                  "estimate": null,
+                  "status": "approved",
+                  "included": true,
+                  "confidence": "confident",
+                  "confidence_note": null,
+                  "confidence_options": []
+                },
+                {
+                  "id": "task-e7yufaACzKM",
+                  "spec_id": "spec-2YLKzJOoYGI",
+                  "title": "Build referral link",
+                  "description": "Build the shareable link from the user's code and expose it in the app with a copy action.",
+                  "acceptance_criteria": [
+                    {
+                      "id": "ac-6Au6bnzTXPA",
+                      "text": "Link contains the code",
+                      "given": null,
+                      "when": "a signed-in user opens the referral screen",
+                      "then": "a link built from their code is shown",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    },
+                    {
+                      "id": "ac-DGmoOSF384Y",
+                      "text": "Link can be copied",
+                      "given": null,
+                      "when": "the user clicks copy",
+                      "then": "the link is placed on the clipboard",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    }
+                  ],
+                  "depends_on": [
+                    "task-22zWGrim6ls"
+                  ],
+                  "code_refs": [],
+                  "estimate": null,
+                  "status": "approved",
+                  "included": true,
+                  "confidence": "confident",
+                  "confidence_note": null,
+                  "confidence_options": []
+                }
+              ],
+              "status": "approved",
+              "included": true,
+              "confidence": "confident",
+              "confidence_note": null,
+              "confidence_options": []
+            }
+          ],
+          "status": "approved",
+          "included": true,
+          "confidence": "confident",
+          "confidence_note": null,
+          "confidence_options": []
+        },
+        {
+          "id": "story-Sl6szfjUoaQ",
+          "epic_id": "epic-9iBJOSuObXQ",
+          "code_number": 2,
+          "title": "Email invites",
+          "narrative": "As a referrer, I want to email my link to friends from within the app, so that I can invite them easily.",
+          "specs": [
+            {
+              "id": "spec-VwOVGVtLp8s",
+              "story_id": "story-Sl6szfjUoaQ",
+              "title": "Invite sending and limits",
+              "description": "Send invite emails with a rolling per-user daily cap of 20 addresses and record each as Invited.",
+              "tasks": [
+                {
+                  "id": "task-uiJLnQpoO-4",
+                  "spec_id": "spec-VwOVGVtLp8s",
+                  "title": "Send invite emails",
+                  "description": "Accept email addresses, send invitations containing the referral link, and record each as an Invited referral with a timestamp.",
+                  "acceptance_criteria": [
+                    {
+                      "id": "ac-y8xYEoTgE38",
+                      "text": "Invite is sent and tracked",
+                      "given": null,
+                      "when": "a referrer submits a valid address",
+                      "then": "an email with their link is sent and the referral is recorded as Invited",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    }
+                  ],
+                  "depends_on": [
+                    "task-e7yufaACzKM"
+                  ],
+                  "code_refs": [],
+                  "estimate": null,
+                  "status": "approved",
+                  "included": true,
+                  "confidence": "confident",
+                  "confidence_note": null,
+                  "confidence_options": []
+                },
+                {
+                  "id": "task-b5H1xhhj9R8",
+                  "spec_id": "spec-VwOVGVtLp8s",
+                  "title": "Enforce daily invite limit",
+                  "description": "Reject invite addresses beyond 20 per user per day.",
+                  "acceptance_criteria": [
+                    {
+                      "id": "ac-lYqxIonteEg",
+                      "text": "21st address is rejected",
+                      "given": null,
+                      "when": "a user submits a 21st address in one day",
+                      "then": "it is not sent or recorded and the user sees a limit message",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    }
+                  ],
+                  "depends_on": [
+                    "task-uiJLnQpoO-4"
+                  ],
+                  "code_refs": [],
+                  "estimate": null,
+                  "status": "approved",
+                  "included": true,
+                  "confidence": "needs a look",
+                  "confidence_note": "Day boundary and whether duplicates count toward the limit are not stated; assumed UTC day and all submitted addresses count.",
+                  "confidence_options": []
+                }
+              ],
+              "status": "approved",
+              "included": true,
+              "confidence": "needs a look",
+              "confidence_note": "BRD says 20 addresses a day; assumed a per-user count of addresses over the calendar day in UTC.",
+              "confidence_options": []
+            },
+            {
+              "id": "spec-o5ZaVBo5iv0",
+              "story_id": "story-Sl6szfjUoaQ",
+              "title": "Click tracking",
+              "description": "Mark a referral Clicked when a link visit begins signup.",
+              "tasks": [
+                {
+                  "id": "task-RxBCZ_az3jM",
+                  "spec_id": "spec-o5ZaVBo5iv0",
+                  "title": "Record link click",
+                  "description": "On a referral link visit that starts signup, set the matching referral status to Clicked.",
+                  "acceptance_criteria": [
+                    {
+                      "id": "ac-k1HFwB80eEM",
+                      "text": "Click recorded",
+                      "given": null,
+                      "when": "a visitor opens a valid referral link and starts signup",
+                      "then": "the referral status becomes Clicked with a date",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    }
+                  ],
+                  "depends_on": [
+                    "task-e7yufaACzKM"
+                  ],
+                  "code_refs": [],
+                  "estimate": null,
+                  "status": "approved",
+                  "included": true,
+                  "confidence": "confident",
+                  "confidence_note": null,
+                  "confidence_options": []
+                }
+              ],
+              "status": "approved",
+              "included": true,
+              "confidence": "confident",
+              "confidence_note": null,
+              "confidence_options": []
+            }
+          ],
+          "status": "approved",
+          "included": true,
+          "confidence": "confident",
+          "confidence_note": null,
+          "confidence_options": []
+        }
+      ],
+      "status": "approved",
+      "included": true,
+      "confidence": "confident",
+      "confidence_note": null,
+      "confidence_options": []
+    },
+    {
+      "id": "epic-ptKkHONOZEE",
+      "project_id": "proj-8Y_RAGUojIU",
+      "title": "Attribution",
+      "description": "Attribute new sign-ups to a referrer via cookie or email invite, with precedence and self-referral detection.",
+      "user_stories": [
+        {
+          "id": "story-ojof6gxekq0",
+          "epic_id": "epic-ptKkHONOZEE",
+          "code_number": 3,
+          "title": "Attribute sign-ups",
+          "narrative": "As a referrer, I want sign-ups from my link or invite attributed to me, so that I get credit.",
+          "specs": [
+            {
+              "id": "spec-slLyIKcjKAg",
+              "story_id": "story-ojof6gxekq0",
+              "title": "Cookie and invite attribution",
+              "description": "Set a 30-day cookie on link visit; at account creation resolve the referrer from cookie first, then from an invite under 30 days old for the same email. Keep the added latency under 20 ms using indexed lookups.",
+              "tasks": [
+                {
+                  "id": "task-xbhgXq3tCnU",
+                  "spec_id": "spec-slLyIKcjKAg",
+                  "title": "Set referral cookie",
+                  "description": "Store the referral code in a cookie valid for 30 days on link visit.",
+                  "acceptance_criteria": [
+                    {
+                      "id": "ac-yMnfAdz-cKI",
+                      "text": "Cookie lifetime is 30 days",
+                      "given": null,
+                      "when": "a visitor opens a referral link",
+                      "then": "a cookie with the code is set expiring in 30 days",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    }
+                  ],
+                  "depends_on": [
+                    "task-RxBCZ_az3jM"
+                  ],
+                  "code_refs": [],
+                  "estimate": null,
+                  "status": "approved",
+                  "included": true,
+                  "confidence": "confident",
+                  "confidence_note": null,
+                  "confidence_options": []
+                },
+                {
+                  "id": "task-vwOQlGbdHwA",
+                  "spec_id": "spec-slLyIKcjKAg",
+                  "title": "Resolve referrer at signup",
+                  "description": "At account creation, attribute using the cookie; otherwise use an invite matching the email that is under 30 days old; the cookie wins if both exist and differ.",
+                  "acceptance_criteria": [
+                    {
+                      "id": "ac-KjsCG0pwJgc",
+                      "text": "Cookie attribution",
+                      "given": null,
+                      "when": "an account is created with a valid cookie",
+                      "then": "it is attributed to the cookie's referrer",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    },
+                    {
+                      "id": "ac-Lqer2pP-HtY",
+                      "text": "Invite fallback",
+                      "given": null,
+                      "when": "an account is created without a cookie using an email invited less than 30 days ago",
+                      "then": "it is attributed to the inviting referrer",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    },
+                    {
+                      "id": "ac-9TtBAMlutok",
+                      "text": "Expired invite ignored",
+                      "given": null,
+                      "when": "the invite is 30 days old or older and there is no cookie",
+                      "then": "no attribution is made",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    },
+                    {
+                      "id": "ac-xEI7VzK9UyY",
+                      "text": "Cookie wins on conflict",
+                      "given": null,
+                      "when": "cookie and invite referrers differ",
+                      "then": "the cookie referrer is credited",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    }
+                  ],
+                  "depends_on": [
+                    "task-xbhgXq3tCnU",
+                    "task-uiJLnQpoO-4"
+                  ],
+                  "code_refs": [],
+                  "estimate": null,
+                  "status": "approved",
+                  "included": true,
+                  "confidence": "confident",
+                  "confidence_note": null,
+                  "confidence_options": []
+                },
+                {
+                  "id": "task-MO2AAmgjgXM",
+                  "spec_id": "spec-slLyIKcjKAg",
+                  "title": "Meet attribution latency budget",
+                  "description": "Ensure attribution lookups use indexes so signup is slowed by no more than 20 ms.",
+                  "acceptance_criteria": [
+                    {
+                      "id": "ac-tXI3RF_GZq8",
+                      "text": "Latency under 20 ms",
+                      "given": null,
+                      "when": "attribution runs during signup under a representative load test",
+                      "then": "added latency is no more than 20 ms",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    }
+                  ],
+                  "depends_on": [
+                    "task-vwOQlGbdHwA"
+                  ],
+                  "code_refs": [],
+                  "estimate": null,
+                  "status": "approved",
+                  "included": true,
+                  "confidence": "confident",
+                  "confidence_note": null,
+                  "confidence_options": []
+                }
+              ],
+              "status": "approved",
+              "included": true,
+              "confidence": "confident",
+              "confidence_note": null,
+              "confidence_options": []
+            }
+          ],
+          "status": "approved",
+          "included": true,
+          "confidence": "confident",
+          "confidence_note": null,
+          "confidence_options": []
+        },
+        {
+          "id": "story-wpJOIZOya4w",
+          "epic_id": "epic-ptKkHONOZEE",
+          "code_number": 4,
+          "title": "Self-referral detection",
+          "narrative": "As a growth manager, I want self-referrals detected, so that rewards are only for genuine accounts.",
+          "specs": [
+            {
+              "id": "spec-VGfziI90dog",
+              "story_id": "story-wpJOIZOya4w",
+              "title": "Self-referral rules",
+              "description": "Flag an attributed signup as self-referral on matching email domain plus name, or matching payment method.",
+              "tasks": [
+                {
+                  "id": "task-ZIdF1kGsClM",
+                  "spec_id": "spec-VGfziI90dog",
+                  "title": "Flag self-referral",
+                  "description": "Evaluate self-referral rules at attribution and when a payment method is added; mark matches Flagged and hold them.",
+                  "acceptance_criteria": [
+                    {
+                      "id": "ac-eaki8lgdFSE",
+                      "text": "Domain and name match flagged",
+                      "given": null,
+                      "when": "referred and referrer share email domain and name",
+                      "then": "the referral is flagged as self-referral",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    },
+                    {
+                      "id": "ac-ou0V4PM4osQ",
+                      "text": "Payment method match flagged",
+                      "given": null,
+                      "when": "referred and referrer use the same payment method",
+                      "then": "the referral is flagged as self-referral",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    }
+                  ],
+                  "depends_on": [
+                    "task-vwOQlGbdHwA"
+                  ],
+                  "code_refs": [],
+                  "estimate": null,
+                  "status": "approved",
+                  "included": true,
+                  "confidence": "needs a look",
+                  "confidence_note": "Timing of the payment-method check is assumed.",
+                  "confidence_options": []
+                }
+              ],
+              "status": "approved",
+              "included": true,
+              "confidence": "needs a look",
+              "confidence_note": "BRD gives the rules but not name-matching tolerance or when the payment method is known; assumed case-insensitive exact name match and a re-check when a payment method is added.",
+              "confidence_options": []
+            }
+          ],
+          "status": "approved",
+          "included": true,
+          "confidence": "confident",
+          "confidence_note": null,
+          "confidence_options": []
+        }
+      ],
+      "status": "approved",
+      "included": true,
+      "confidence": "confident",
+      "confidence_note": null,
+      "confidence_options": []
+    },
+    {
+      "id": "epic-t7dwHrrmZXs",
+      "project_id": "proj-8Y_RAGUojIU",
+      "title": "Qualification and reward",
+      "description": "Qualify referrals after 30 paid days, issue idempotent ledger rewards for both sides, enforce the annual cap, and manage reward configuration.",
+      "user_stories": [
+        {
+          "id": "story-l6nN_lFqQ-E",
+          "epic_id": "epic-t7dwHrrmZXs",
+          "code_number": 5,
+          "title": "Qualify referrals",
+          "narrative": "As a referrer, I want a referral to qualify after the new workspace pays for 30 days, so that only real customers earn rewards.",
+          "specs": [
+            {
+              "id": "spec-0tI0or35ENs",
+              "story_id": "story-l6nN_lFqQ-E",
+              "title": "Qualification check",
+              "description": "A scheduled job detects referred workspaces with 30 consecutive paid days and sets the referral to Qualified.",
+              "tasks": [
+                {
+                  "id": "task-BC39O8kcYSc",
+                  "spec_id": "spec-0tI0or35ENs",
+                  "title": "Detect qualifying referrals",
+                  "description": "Run a daily job that finds signed-up referrals whose workspace has held a paid plan 30 consecutive days and marks them Qualified.",
+                  "acceptance_criteria": [
+                    {
+                      "id": "ac-tIow0PCFnXI",
+                      "text": "Qualifies at 30 paid days",
+                      "given": null,
+                      "when": "a referred workspace completes 30 consecutive paid days",
+                      "then": "the referral becomes Qualified",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    },
+                    {
+                      "id": "ac-vuXvf5gietY",
+                      "text": "Not qualified early",
+                      "given": null,
+                      "when": "a workspace has fewer than 30 paid days or an interrupted paid period",
+                      "then": "the referral stays unqualified",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    }
+                  ],
+                  "depends_on": [
+                    "task-vwOQlGbdHwA"
+                  ],
+                  "code_refs": [],
+                  "estimate": null,
+                  "status": "approved",
+                  "included": true,
+                  "confidence": "needs a look",
+                  "confidence_note": "Paid-status source and the lapse rule are assumed.",
+                  "confidence_options": []
+                }
+              ],
+              "status": "approved",
+              "included": true,
+              "confidence": "needs a look",
+              "confidence_note": "The source of paid-plan data and the handling of a lapse in the paid period are not described; assumed a billing read and that a lapse resets the 30-day count.",
+              "confidence_options": []
+            }
+          ],
+          "status": "approved",
+          "included": true,
+          "confidence": "confident",
+          "confidence_note": null,
+          "confidence_options": []
+        },
+        {
+          "id": "story-vVaylV_9B20",
+          "epic_id": "epic-t7dwHrrmZXs",
+          "code_number": 6,
+          "title": "Issue rewards",
+          "narrative": "As a referrer or referred user, I want a credit when the referral qualifies, so that I am thanked.",
+          "specs": [
+            {
+              "id": "spec-72UIdQkkg_A",
+              "story_id": "story-vVaylV_9B20",
+              "title": "Append-only reward ledger",
+              "description": "Ledger table with a unique key on (referral, side), append-only permissions, read by billing. Rewards use the configured amount, default 20.00 credit each.",
+              "tasks": [
+                {
+                  "id": "task-KanToa-4zS4",
+                  "spec_id": "spec-72UIdQkkg_A",
+                  "title": "Create reward ledger",
+                  "description": "Create an append-only ledger with a unique key per referral and side that blocks updates and deletes.",
+                  "acceptance_criteria": [
+                    {
+                      "id": "ac-9OqRxj19Fik",
+                      "text": "Duplicate insert rejected",
+                      "given": null,
+                      "when": "a second row for the same referral and side is inserted",
+                      "then": "the insert fails and only one row exists",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    },
+                    {
+                      "id": "ac-T43aAfbEiik",
+                      "text": "Ledger is append-only",
+                      "given": null,
+                      "when": "an update or delete is attempted on a ledger row",
+                      "then": "the operation is refused",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    }
+                  ],
+                  "depends_on": [],
+                  "code_refs": [],
+                  "estimate": null,
+                  "status": "approved",
+                  "included": true,
+                  "confidence": "confident",
+                  "confidence_note": null,
+                  "confidence_options": []
+                },
+                {
+                  "id": "task-JoOvQmexTaA",
+                  "spec_id": "spec-72UIdQkkg_A",
+                  "title": "Issue rewards on qualification",
+                  "description": "On Qualified, write two ledger rows (referrer and referred) with the configured amount, defaulting to 20.00 credit, idempotently.",
+                  "acceptance_criteria": [
+                    {
+                      "id": "ac-LlhS8OZQQsg",
+                      "text": "Two rows written",
+                      "given": null,
+                      "when": "a link sign-up has 30 paid days",
+                      "then": "exactly two ledger rows exist with the configured amount",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    },
+                    {
+                      "id": "ac-dM9Yw1Za3Ik",
+                      "text": "No double issue",
+                      "given": null,
+                      "when": "the job re-runs for an already rewarded referral",
+                      "then": "no additional ledger rows are written",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    },
+                    {
+                      "id": "ac-2E1CZmGcdUI",
+                      "text": "Held referrals not rewarded",
+                      "given": null,
+                      "when": "a referral is held for fraud review",
+                      "then": "no ledger rows are written",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    }
+                  ],
+                  "depends_on": [
+                    "task-KanToa-4zS4",
+                    "task-BC39O8kcYSc"
+                  ],
+                  "code_refs": [],
+                  "estimate": null,
+                  "status": "approved",
+                  "included": true,
+                  "confidence": "confident",
+                  "confidence_note": null,
+                  "confidence_options": []
+                }
+              ],
+              "status": "approved",
+              "included": true,
+              "confidence": "confident",
+              "confidence_note": null,
+              "confidence_options": []
+            },
+            {
+              "id": "spec-34_0YPUvA6M",
+              "story_id": "story-vVaylV_9B20",
+              "title": "Annual reward cap",
+              "description": "Count a referrer's rewards per calendar year and record further qualified referrals as Qualified, cap reached.",
+              "tasks": [
+                {
+                  "id": "task-aowj03ZUFus",
+                  "spec_id": "spec-34_0YPUvA6M",
+                  "title": "Enforce annual cap",
+                  "description": "Before issuing, count the referrer's rewarded referrals in the calendar year; at 10, set Cap reached and write no ledger rows.",
+                  "acceptance_criteria": [
+                    {
+                      "id": "ac-FR9CxR2jIDQ",
+                      "text": "11th referral capped",
+                      "given": null,
+                      "when": "an 11th referral qualifies in the same calendar year",
+                      "then": "it shows Cap reached and no ledger row is written",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    },
+                    {
+                      "id": "ac-QRsr06lHpgY",
+                      "text": "10th rewarded",
+                      "given": null,
+                      "when": "a 10th referral qualifies",
+                      "then": "both ledger rows are written",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    }
+                  ],
+                  "depends_on": [
+                    "task-JoOvQmexTaA"
+                  ],
+                  "code_refs": [],
+                  "estimate": null,
+                  "status": "approved",
+                  "included": true,
+                  "confidence": "needs a look",
+                  "confidence_note": "Year boundary basis assumed to be qualification date in UTC.",
+                  "confidence_options": []
+                }
+              ],
+              "status": "approved",
+              "included": true,
+              "confidence": "needs a look",
+              "confidence_note": "Calendar year timezone and which date counts (qualification date assumed, UTC) are not stated.",
+              "confidence_options": []
+            }
+          ],
+          "status": "approved",
+          "included": true,
+          "confidence": "confident",
+          "confidence_note": null,
+          "confidence_options": []
+        },
+        {
+          "id": "story-AYoB5aarH1I",
+          "epic_id": "epic-t7dwHrrmZXs",
+          "code_number": 7,
+          "title": "Reward rules and monthly reporting",
+          "narrative": "As a growth manager or finance user, I want to configure rewards and read issued rewards for the month, so that the programme is controlled and reconciled.",
+          "specs": [
+            {
+              "id": "spec--G6zV_WWwoo",
+              "story_id": "story-AYoB5aarH1I",
+              "title": "Reward configuration",
+              "description": "Store reward amount settings editable by growth managers, applied to referrals qualifying after the change.",
+              "tasks": [
+                {
+                  "id": "task-VuN0OiZWlY4",
+                  "spec_id": "spec--G6zV_WWwoo",
+                  "title": "Manage reward configuration",
+                  "description": "Provide a growth-manager-only setting for the reward amount, defaulting to 20.00 credit.",
+                  "acceptance_criteria": [
+                    {
+                      "id": "ac-XZogCsXi7ks",
+                      "text": "Default applies",
+                      "given": null,
+                      "when": "no amount has been configured",
+                      "then": "rewards use 20.00 account credit each",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    },
+                    {
+                      "id": "ac-aPQAnqUlOEQ",
+                      "text": "Only managers can change",
+                      "given": null,
+                      "when": "a non-growth-manager tries to change the amount",
+                      "then": "the change is denied",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    }
+                  ],
+                  "depends_on": [],
+                  "code_refs": [],
+                  "estimate": null,
+                  "status": "approved",
+                  "included": true,
+                  "confidence": "needs a look",
+                  "confidence_note": "Interface type (admin screen or config) is assumed.",
+                  "confidence_options": []
+                }
+              ],
+              "status": "approved",
+              "included": true,
+              "confidence": "needs a look",
+              "confidence_note": "BRD says the growth manager configures the reward but not how or whether changes are retroactive; assumed an admin setting that is not retroactive.",
+              "confidence_options": []
+            },
+            {
+              "id": "spec-wBXkCjzLM08",
+              "story_id": "story-AYoB5aarH1I",
+              "title": "Monthly rewards read access",
+              "description": "Give finance a read-only monthly view of issued ledger rows, delivered as a read-only SQL view on the ledger.",
+              "tasks": [
+                {
+                  "id": "task-IeB3P-pgI88",
+                  "spec_id": "spec-wBXkCjzLM08",
+                  "title": "Provide monthly rewards read",
+                  "description": "Expose ledger rows filtered by month and read-only for finance via a read-only SQL view on the ledger.",
+                  "acceptance_criteria": [
+                    {
+                      "id": "ac-04Zs_lJE7uk",
+                      "text": "Month filter works",
+                      "given": null,
+                      "when": "finance requests a given month",
+                      "then": "only rewards issued in that month are returned and none can be modified",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    }
+                  ],
+                  "depends_on": [
+                    "task-KanToa-4zS4"
+                  ],
+                  "code_refs": [],
+                  "estimate": null,
+                  "status": "approved",
+                  "included": true,
+                  "confidence": "confident",
+                  "confidence_note": "Decided: finance access is a read-only SQL view on the ledger.",
+                  "confidence_options": []
+                }
+              ],
+              "status": "approved",
+              "included": true,
+              "confidence": "confident",
+              "confidence_note": "Decided: read-only SQL view on the ledger.",
+              "confidence_options": []
+            }
+          ],
+          "status": "approved",
+          "included": true,
+          "confidence": "needs a look",
+          "confidence_note": "BRD names these users' needs but gives no screens or report format.",
+          "confidence_options": []
+        }
+      ],
+      "status": "approved",
+      "included": true,
+      "confidence": "confident",
+      "confidence_note": null,
+      "confidence_options": []
+    },
+    {
+      "id": "epic-aUMgCu0i3uo",
+      "project_id": "proj-8Y_RAGUojIU",
+      "title": "Referrer view",
+      "description": "A view showing each invite with status and dates.",
+      "user_stories": [
+        {
+          "id": "story-5o1LpdKa470",
+          "epic_id": "epic-aUMgCu0i3uo",
+          "code_number": 8,
+          "title": "Track invites",
+          "narrative": "As a referrer, I want to see the status of every invite, so that I know how my referrals are progressing.",
+          "specs": [
+            {
+              "id": "spec-YKxmjHY-ps0",
+              "story_id": "story-5o1LpdKa470",
+              "title": "Invite status list",
+              "description": "List the referrer's referrals with a status from Invited, Clicked, Signed up, Qualified, Rewarded, Cap reached, Rejected, with dates; rejections show a generic reason only.",
+              "tasks": [
+                {
+                  "id": "task-0JBz5JMwIlE",
+                  "spec_id": "spec-YKxmjHY-ps0",
+                  "title": "Referrer status API",
+                  "description": "Return the signed-in referrer's referrals with status, dates and a generic reason for Rejected ones, scoped to that referrer.",
+                  "acceptance_criteria": [
+                    {
+                      "id": "ac-D1f9PR6E3rM",
+                      "text": "Own referrals only",
+                      "given": null,
+                      "when": "a referrer requests their list",
+                      "then": "only their referrals are returned with status and dates",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    },
+                    {
+                      "id": "ac-8hTAqPGD2rw",
+                      "text": "Generic rejection reason",
+                      "given": null,
+                      "when": "a referral is Rejected",
+                      "then": "only a generic reason is shown, with no fraud rule details",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    }
+                  ],
+                  "depends_on": [
+                    "task-uiJLnQpoO-4",
+                    "task-aowj03ZUFus"
+                  ],
+                  "code_refs": [],
+                  "estimate": null,
+                  "status": "done",
+                  "included": true,
+                  "confidence": "confident",
+                  "confidence_note": null,
+                  "confidence_options": []
+                },
+                {
+                  "id": "task-ET4HqZYUkvQ",
+                  "spec_id": "spec-YKxmjHY-ps0",
+                  "title": "Referrer status screen",
+                  "description": "Show the referral list in the app with status labels and dates.",
+                  "acceptance_criteria": [
+                    {
+                      "id": "ac-XXL2Vw_KVEk",
+                      "text": "Statuses displayed",
+                      "given": null,
+                      "when": "a referrer opens the screen",
+                      "then": "each invite is shown with its status and date",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    }
+                  ],
+                  "depends_on": [
+                    "task-0JBz5JMwIlE"
+                  ],
+                  "code_refs": [],
+                  "estimate": null,
+                  "status": "approved",
+                  "included": true,
+                  "confidence": "confident",
+                  "confidence_note": null,
+                  "confidence_options": []
+                }
+              ],
+              "status": "approved",
+              "included": true,
+              "confidence": "confident",
+              "confidence_note": null,
+              "confidence_options": []
+            }
+          ],
+          "status": "approved",
+          "included": true,
+          "confidence": "confident",
+          "confidence_note": null,
+          "confidence_options": []
+        }
+      ],
+      "status": "approved",
+      "included": true,
+      "confidence": "confident",
+      "confidence_note": null,
+      "confidence_options": []
+    },
+    {
+      "id": "epic-E9zf-fe6iMU",
+      "project_id": "proj-8Y_RAGUojIU",
+      "title": "Fraud review",
+      "description": "Flag suspicious referrals, hold them, and let the growth manager approve or reject each.",
+      "user_stories": [
+        {
+          "id": "story-oX6Q50gTCX8",
+          "epic_id": "epic-E9zf-fe6iMU",
+          "code_number": 9,
+          "title": "Hold flagged referrals",
+          "narrative": "As a growth manager, I want suspicious referrals held, so that nothing fraudulent is rewarded.",
+          "specs": [
+            {
+              "id": "spec-vGFB7YfCd-Q",
+              "story_id": "story-oX6Q50gTCX8",
+              "title": "Fraud flagging rules",
+              "description": "Flag referrals for self-referral, more than 5 sign-ups from one IP in a day, or a disposable email domain, and hold them with no reward.",
+              "tasks": [
+                {
+                  "id": "task-nlkyJdnxfxA",
+                  "spec_id": "spec-vGFB7YfCd-Q",
+                  "title": "Flag IP velocity",
+                  "description": "When more than 5 sign-ups arrive from one IP in a day, hold all of them, including the earlier ones.",
+                  "acceptance_criteria": [
+                    {
+                      "id": "ac-DndFkjhzFhQ",
+                      "text": "Six sign-ups held",
+                      "given": null,
+                      "when": "six sign-ups come from one IP in a day",
+                      "then": "all six are held for review",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    },
+                    {
+                      "id": "ac-1hwKvQ6lzeQ",
+                      "text": "Five not flagged",
+                      "given": null,
+                      "when": "only five sign-ups come from one IP in a day",
+                      "then": "none is flagged for this rule",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    }
+                  ],
+                  "depends_on": [
+                    "task-vwOQlGbdHwA"
+                  ],
+                  "code_refs": [],
+                  "estimate": null,
+                  "status": "approved",
+                  "included": true,
+                  "confidence": "confident",
+                  "confidence_note": null,
+                  "confidence_options": []
+                },
+                {
+                  "id": "task-yNsWHe9W6vU",
+                  "spec_id": "spec-vGFB7YfCd-Q",
+                  "title": "Flag disposable emails",
+                  "description": "Hold referrals whose email domain is on a disposable-domain list.",
+                  "acceptance_criteria": [
+                    {
+                      "id": "ac-J4hcdQnfXLU",
+                      "text": "Disposable domain held",
+                      "given": null,
+                      "when": "a referred user signs up with a disposable email domain",
+                      "then": "the referral is held and not rewarded",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    }
+                  ],
+                  "depends_on": [
+                    "task-vwOQlGbdHwA"
+                  ],
+                  "code_refs": [],
+                  "estimate": null,
+                  "status": "approved",
+                  "included": true,
+                  "confidence": "needs a look",
+                  "confidence_note": "List source and upkeep are not specified.",
+                  "confidence_options": []
+                },
+                {
+                  "id": "task-5VTCLbPGD4U",
+                  "spec_id": "spec-vGFB7YfCd-Q",
+                  "title": "Hold flagged referrals",
+                  "description": "Put any flagged referral, including self-referral, into a held state that blocks reward issue.",
+                  "acceptance_criteria": [
+                    {
+                      "id": "ac-e5N43mVic5I",
+                      "text": "No reward while held",
+                      "given": null,
+                      "when": "a held referral reaches 30 paid days",
+                      "then": "no ledger row is written",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    }
+                  ],
+                  "depends_on": [
+                    "task-ZIdF1kGsClM",
+                    "task-nlkyJdnxfxA",
+                    "task-yNsWHe9W6vU"
+                  ],
+                  "code_refs": [],
+                  "estimate": null,
+                  "status": "approved",
+                  "included": true,
+                  "confidence": "confident",
+                  "confidence_note": null,
+                  "confidence_options": []
+                }
+              ],
+              "status": "approved",
+              "included": true,
+              "confidence": "needs a look",
+              "confidence_note": "The disposable domain list source and the IP daily window are not specified; assumed a maintained blocklist and a UTC day.",
+              "confidence_options": []
+            }
+          ],
+          "status": "approved",
+          "included": true,
+          "confidence": "confident",
+          "confidence_note": null,
+          "confidence_options": []
+        },
+        {
+          "id": "story-dbjLyVBJAjk",
+          "epic_id": "epic-E9zf-fe6iMU",
+          "code_number": 10,
+          "title": "Review flagged referrals",
+          "narrative": "As a growth manager, I want to approve or reject each held referral, so that genuine ones are rewarded.",
+          "specs": [
+            {
+              "id": "spec-RymDSN0RcSY",
+              "story_id": "story-dbjLyVBJAjk",
+              "title": "Review queue",
+              "description": "Queue of held referrals with per-item approve and reject actions, restricted to growth managers.",
+              "tasks": [
+                {
+                  "id": "task-sHDUstALHpM",
+                  "spec_id": "spec-RymDSN0RcSY",
+                  "title": "Approve or reject referral",
+                  "description": "Per-item decision: approve releases the referral to normal qualification; reject sets Rejected.",
+                  "acceptance_criteria": [
+                    {
+                      "id": "ac-pU-rairCnMY",
+                      "text": "Approval releases one",
+                      "given": null,
+                      "when": "the manager approves one of six held referrals",
+                      "then": "only that referral is released and the other five stay held",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    },
+                    {
+                      "id": "ac-xhqkKiI5qj8",
+                      "text": "Rejection recorded",
+                      "given": null,
+                      "when": "the manager rejects a referral",
+                      "then": "its status is Rejected and it is never rewarded",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    }
+                  ],
+                  "depends_on": [
+                    "task-5VTCLbPGD4U"
+                  ],
+                  "code_refs": [],
+                  "estimate": null,
+                  "status": "approved",
+                  "included": true,
+                  "confidence": "confident",
+                  "confidence_note": null,
+                  "confidence_options": []
+                },
+                {
+                  "id": "task-J47OZZjS1u0",
+                  "spec_id": "spec-RymDSN0RcSY",
+                  "title": "Review queue screen",
+                  "description": "Growth-manager-only screen listing held referrals with approve and reject buttons.",
+                  "acceptance_criteria": [
+                    {
+                      "id": "ac-zcoDzsIeDl4",
+                      "text": "Queue lists held items",
+                      "given": null,
+                      "when": "a growth manager opens the queue",
+                      "then": "all held referrals are listed with actions",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    },
+                    {
+                      "id": "ac-As0_azkjgQc",
+                      "text": "Access restricted",
+                      "given": null,
+                      "when": "any other user opens the queue",
+                      "then": "access is denied",
+                      "met": false,
+                      "controls": [],
+                      "dropped_controls": [],
+                      "confidence": "confident",
+                      "confidence_note": null
+                    }
+                  ],
+                  "depends_on": [
+                    "task-sHDUstALHpM"
+                  ],
+                  "code_refs": [],
+                  "estimate": null,
+                  "status": "approved",
+                  "included": true,
+                  "confidence": "confident",
+                  "confidence_note": null,
+                  "confidence_options": []
+                }
+              ],
+              "status": "approved",
+              "included": true,
+              "confidence": "confident",
+              "confidence_note": null,
+              "confidence_options": []
+            }
+          ],
+          "status": "approved",
+          "included": true,
+          "confidence": "confident",
+          "confidence_note": null,
+          "confidence_options": []
+        }
+      ],
+      "status": "approved",
+      "included": true,
+      "confidence": "confident",
+      "confidence_note": null,
+      "confidence_options": []
+    }
+  ],
+  "generation_error": null,
+  "status": "approved",
+  "owner_user_id": "89d9bdbf-4bec-4f05-bd29-5cf7ee6b8fca",
+  "config_id": "spec-engineer",
+  "git_binding": null,
+  "build_spec_revision": null,
+  "build_code_commit_sha": null,
+  "repo_url": null,
+  "build_session_id": null,
+  "approved_by": "organiser@indnord.com",
+  "approved_at": "2026-11-16T12:53:17.798446Z",
+  "compliance_versions": {},
+  "test_runs": [],
+  "review_runs": [],
+  "pushes": [],
+  "revision": 5,
+  "created_at": "2026-11-16T12:50:10.340588Z",
+  "updated_at": "2026-11-16T12:54:37.849540Z"
+}
